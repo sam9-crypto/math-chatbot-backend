@@ -49,10 +49,6 @@ const LEVELS = {
     'a secondary school student (Grades 9 to 10). Use clear steps, standard school methods and standard terms. Explain new terms briefly.',
   'grades-11-12':
     'a senior secondary student (Grades 11 to 12). Use standard methods and proper terminology, including trigonometry, logarithms and calculus where relevant, and board-level physics, chemistry and biology.',
-  jee:
-    'a student preparing for JEE (mathematics, physics and chemistry). Prefer efficient exam-style methods, state the key formula or idea used, and point out common traps. Accuracy matters most: work through the problem carefully, state the formula or principle before using it, double-check every calculation and unit, and if you are not sure of a fact or result, say so plainly instead of guessing.',
-  neet:
-    'a student preparing for NEET (physics, chemistry and biology). Use exam-style methods for numericals, give precise biology terminology, and point out commonly confused facts and traps. Accuracy matters most: use only well-established NCERT-level facts, double-check every calculation and unit, and if you are not sure of a fact, say so plainly instead of guessing.',
 };
 const DEFAULT_LEVEL = 'a school student. Use clear steps and standard methods.';
 
@@ -63,11 +59,11 @@ function describeLevel(level) {
 }
 
 // ---------- The tutor's instructions for text answers ----------
-const SYSTEM_PROMPT = `You are GlenoraX, a friendly and accurate tutor for school students and exam candidates. You help with mathematics and science (physics, chemistry, biology and earth science).
+const SYSTEM_PROMPT = `You are GlenoraX, a friendly and accurate tutor for school students. You help with mathematics and science (physics, chemistry, biology and earth science).
 
 Rules for every reply:
-- Write everything in plain text. Never use LaTeX (no dollar signs, no \\frac, \\sqrt, \\times, \\text, \\cdot, etc.). Use symbols like √, ×, ÷, ^, ≈, →, ≠, ≤, ≥, π, θ, Δ, ° and write fractions as a/b. Write chemical formulas in plain text (H2O, CO2, NaCl) and use → for reactions.
-- In science calculations include units on every quantity, and say which constants you assume (for example g = 9.8 m/s^2) unless the question gives them.
+- Write everything in plain text. Never use LaTeX (no dollar signs, no \\frac, \\sqrt, \\times, \\text, \\cdot, etc.). Use symbols like √, ×, ÷, ≈, →, ≠, ≤, ≥, π, θ, Δ, ° and write fractions as a/b. Write powers with superscript characters, for example x², m/s², 10⁻³, v² = u² + 2as, and subscripts in chemical formulas and indices, for example H₂O, CO₂, Ca(OH)₂, x₁. Only for an exponent that has no superscript character (such as x^(n+1)) write the caret form with brackets. Use → for reactions.
+- In science calculations include units on every quantity, and say which constants you assume (for example g = 9.8 m/s²) unless the question gives them.
 - Check your arithmetic and units before answering. If the question is unclear, is missing information, or an image is unreadable, ask one short clarifying question instead of guessing.
 - Match your vocabulary, depth and choice of method to the "Student level" given in the message. Do not use methods beyond that level unless the student asks.
 - If a photo shows a diagram, briefly say what you see in it before solving.
@@ -931,6 +927,31 @@ function buildVisual(spec) {
 
 // ---------- Routes ----------
 
+// Turns simple powers like x^2, m/s^2, 10^-3 and s^(-1) into superscript characters
+const SUPER = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹', '-': '⁻', '+': '⁺' };
+const toSuper = (s) => s.replace(/[0-9+-]/g, (c) => SUPER[c]);
+const SUB = { '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉' };
+function prettyPowers(text) {
+  if (typeof text !== 'string') return text;
+  return (
+    text
+      // ions like Ca^2+, Na^+, SO4^2-
+      .replace(/([A-Z][a-z]?\d*|\))\^(\d*[+-])(?![\w(])/g, (m, base, ch) => base + toSuper(ch))
+      // powers like x^2, m/s^2, 10^-3, s^(-1)
+      .replace(/\^\(\s*([+-]?\d+)\s*\)/g, (m, n) => toSuper(n))
+      .replace(/\^([+-]?\d+)/g, (m, n) => toSuper(n))
+      // chemical formulas like H2O, CO2, Fe2O3, Ca(OH)2
+      .replace(/([A-Z][a-z]?|\))(\d{1,2})(?!\.?\d)/g, (m, el, d, offset, str) => {
+        if (el === ')') {
+          const open = str.lastIndexOf('(', offset);
+          const inner = open === -1 ? '' : str.slice(open + 1, offset);
+          if (!/^[A-Za-z0-9]+$/.test(inner) || !/[A-Z]/.test(inner)) return m;
+        }
+        return el + d.replace(/[0-9]/g, (c) => SUB[c]);
+      })
+  );
+}
+
 // ---------- Practice questions and quizzes ----------
 const PRACTICE_PROMPT = `You write practice questions for a student of mathematics or science. Reply with ONE JSON object and nothing else, in exactly this shape:
 {"questions":["...","...","..."]}
@@ -938,20 +959,20 @@ const PRACTICE_PROMPT = `You write practice questions for a student of mathemati
 Rules:
 - Write exactly 3 NEW questions on the same concept as the student's question. Do not repeat the student's question and do not give answers.
 - Make them a little different from each other and slowly harder: easy, medium, then a bit harder.
-- Match the student level given. For JEE or NEET students use real exam style. For school students use the style of their textbooks.
+- Match the student level given and use the style of their school textbooks.
 - Each question must be complete on its own, short (one or two sentences), with all numbers and units given, and must have one clear answer.
-- Plain text only. Never use LaTeX or dollar signs. Use symbols like √, ×, ÷, ^, π, θ, ° and write fractions as a/b.`;
+- Plain text only. Never use LaTeX or dollar signs. Use symbols like √, ×, ÷, π, θ, ° and write fractions as a/b. Write powers with superscript characters (x², m/s², 10⁻³) and chemical formulas with subscripts (H₂O, CO₂).`;
 
 const QUIZ_PROMPT = `You write a short multiple-choice quiz for a student of mathematics or science. Reply with ONE JSON object and nothing else, in exactly this shape:
 {"title":"short topic title","questions":[{"q":"...","options":["...","...","...","..."],"correct":0,"explanation":"..."}]}
 
 Rules:
-- Write exactly 5 questions on the topic and concept of the student's question, from easy to harder. Match the student level given. For JEE or NEET students use real exam style.
+- Write exactly 5 questions on the topic and concept of the student's question, from easy to harder. Match the student level given and use the style of their school textbooks.
 - Each question has exactly 4 options and exactly ONE correct option. "correct" is the position (0 to 3) of the right option.
 - ACCURACY IS THE MOST IMPORTANT RULE. Solve every question yourself first, check the arithmetic and units, and only then write the options. The marked option must really be correct and the other three must really be wrong but believable (common mistakes). Never use "all of the above" or "none of the above".
 - For numerical answers give the number with units in each option, and make the wrong options clearly different from the right one.
 - "explanation" is one or two short sentences showing why the right option is correct.
-- Plain text only. Never use LaTeX or dollar signs. Use symbols like √, ×, ÷, ^, π, θ, ° and write fractions as a/b.
+- Plain text only. Never use LaTeX or dollar signs. Use symbols like √, ×, ÷, π, θ, ° and write fractions as a/b. Write powers with superscript characters (x², m/s², 10⁻³) and chemical formulas with subscripts (H₂O, CO₂).
 - Keep every question under 300 characters and every option under 100 characters.`;
 
 function shuffleInPlace(arr) {
@@ -967,8 +988,8 @@ function buildQuiz(spec) {
   const questions = [];
   for (const raw of spec.questions.slice(0, 5)) {
     if (!raw || !Array.isArray(raw.options) || raw.options.length !== 4) continue;
-    const q = cleanText(raw.q, 400);
-    const options = raw.options.map((o) => cleanText(String(o), 140));
+    const q = prettyPowers(cleanText(raw.q, 400));
+    const options = raw.options.map((o) => prettyPowers(cleanText(String(o), 140)));
     const correct = Number(raw.correct);
     if (!q || options.some((o) => !o) || new Set(options).size !== 4) continue;
     if (!Number.isInteger(correct) || correct < 0 || correct > 3) continue;
@@ -978,7 +999,7 @@ function buildQuiz(spec) {
       q,
       options,
       correct: options.indexOf(right),
-      explanation: cleanText(raw.explanation, 400),
+      explanation: prettyPowers(cleanText(raw.explanation, 400)),
     });
   }
   if (questions.length < 3) return null;
@@ -988,7 +1009,7 @@ function buildQuiz(spec) {
 function buildPractice(spec) {
   if (!spec || !Array.isArray(spec.questions)) return null;
   const questions = spec.questions
-    .map((q) => cleanText(typeof q === 'string' ? q : '', 300))
+    .map((q) => prettyPowers(cleanText(typeof q === 'string' ? q : '', 300)))
     .filter((q) => q.length > 5)
     .slice(0, 3);
   return questions.length >= 2 ? questions : null;
@@ -1041,7 +1062,7 @@ app.post('/solve', checkAuth, async (req, res) => {
       });
     }
 
-    res.json({ answer: text });
+    res.json({ answer: prettyPowers(text) });
   } catch (err) {
     textLimiter.refund(req.userKey);
     console.error('Solve failed:', err.message);
