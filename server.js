@@ -157,6 +157,7 @@ async function getUserFromToken(token) {
 }
 
 async function checkAuth(req, res, next) {
+  req.tz = safeTimeZone(req.headers['x-timezone']);
   req.userKey = req.ip; // used for the daily limits when login checking is off
   if (!REQUIRE_AUTH) return next();
 
@@ -176,20 +177,33 @@ async function checkAuth(req, res, next) {
 }
 
 // Daily limits per user. They live in memory, so they reset if the server restarts.
-const today = () => new Date().toISOString().slice(0, 10);
+// Each student's day ends at midnight in THEIR own time zone (the app sends it in the X-Timezone header).
+function safeTimeZone(value) {
+  if (typeof value !== 'string' || value.length > 60) return 'UTC';
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: value });
+    return value;
+  } catch (e) {
+    return 'UTC';
+  }
+}
+
+// Today's date (YYYY-MM-DD) in the given time zone
+const today = (tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz || 'UTC' }).format(new Date());
 
 function makeLimiter(limit) {
   const usage = new Map();
   return {
-    take(key) {
-      const day = today();
+    take(key, tz) {
+      const day = today(tz);
       const entry = usage.get(key);
       if (!entry || entry.day !== day) {
-        usage.set(key, { day, count: 1 });
+        usage.set(key, { day, count: 1, stamp: Date.now() });
         return true;
       }
       if (entry.count >= limit) return false;
       entry.count += 1;
+      entry.stamp = Date.now();
       return true;
     },
     refund(key) {
@@ -197,9 +211,10 @@ function makeLimiter(limit) {
       if (entry && entry.count > 0) entry.count -= 1;
     },
     sweep() {
-      const day = today();
+      // Time zones differ by up to a day, so keep entries for 2 days before cleaning up
+      const cutoff = Date.now() - 48 * 60 * 60 * 1000;
       for (const [key, value] of usage) {
-        if (value.day !== day) usage.delete(key);
+        if (value.stamp < cutoff) usage.delete(key);
       }
     },
   };
@@ -1037,7 +1052,7 @@ app.post('/solve', checkAuth, async (req, res) => {
     return res.status(400).json({ error: 'That photo is too large.' });
   }
 
-  if (!textLimiter.take(req.userKey)) {
+  if (!textLimiter.take(req.userKey, req.tz)) {
     return res.status(429).json({ error: 'Daily limit reached. Please come back tomorrow.' });
   }
 
@@ -1086,7 +1101,7 @@ app.post('/visual', checkAuth, async (req, res) => {
     return res.status(400).json({ error: 'That question is too long.' });
   }
 
-  if (!visualLimiter.take(req.userKey)) {
+  if (!visualLimiter.take(req.userKey, req.tz)) {
     return res.status(429).json({ error: 'Daily limit for pictures reached. Please come back tomorrow.' });
   }
 
@@ -1148,7 +1163,7 @@ app.post('/practice', checkAuth, async (req, res) => {
   if (question.length > MAX_QUESTION_CHARS) {
     return res.status(400).json({ error: 'That question is too long.' });
   }
-  if (!practiceLimiter.take(req.userKey)) {
+  if (!practiceLimiter.take(req.userKey, req.tz)) {
     return res.status(429).json({ error: 'Daily limit for practice questions reached. Please come back tomorrow.' });
   }
 
@@ -1195,7 +1210,7 @@ app.post('/quiz', checkAuth, async (req, res) => {
   if (question.length > MAX_QUESTION_CHARS) {
     return res.status(400).json({ error: 'That question is too long.' });
   }
-  if (!quizLimiter.take(req.userKey)) {
+  if (!quizLimiter.take(req.userKey, req.tz)) {
     return res.status(429).json({ error: 'Daily limit for quizzes reached. Please come back tomorrow.' });
   }
 
