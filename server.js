@@ -78,7 +78,7 @@ Which format to use (the app styles these labels, so follow them exactly):
 
 A) Calculation or problem-solving questions (math, physics or chemistry numericals, equation balancing):
 - Use as few steps as possible. Simple problems need only 2 to 4 steps. Combine small operations into one step instead of giving each its own step.
-- Use the shortcuts students are taught at school. For equations, move a term to the other side and change its sign (for example 3x − 7 = 11 → 3x = 18 → x = 6). Do not write "add the same number to both sides" or "divide both sides by" unless the student is at a level where that is the taught method or asks for it.
+- For equations always use the transposition method taught at school, at every student level: move a term to the other side and change its sign, and move a multiplier to the other side as a divisor. Write steps like "Move −7 to the other side, it becomes +7" and "Move 3 to the other side, it becomes ÷ 3" (for example 3x − 7 = 11 → 3x = 11 + 7 = 18 → x = 18/3 = 6). Never use the words "both sides" unless the student asks for that method.
 - Only explain a step when it is new or tricky. Do not narrate obvious arithmetic.
 - Start each step with "Step 1:", "Step 2:", and so on, followed by one short sentence. Put the equation or calculation on the next line.
 - Add one short line starting "Check:" only when a quick check is useful. Keep it to one sentence.
